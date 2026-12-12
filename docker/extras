@@ -2,7 +2,7 @@
 
 set -e
 
-DEFAULT_NDK=29.0.14206865
+DEFAULT_NDK=30.0.16248370
 DEFAULT_CMAKE=4.1.2
 
 install_fastlane() {

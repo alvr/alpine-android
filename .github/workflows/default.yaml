@@ -22,7 +22,7 @@ env:
   QUAY_USER: alvr
 
   DEFAULT_JDK_VERSION: 17
-  LATEST_STABLE_API: '37.0'
+  LATEST_STABLE_API: '37.2'
 
 jobs:
   build_base_images:
@@ -34,7 +34,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set environment variables
         shell: sh
@@ -44,16 +44,25 @@ jobs:
           case ${{ matrix.jdk }} in
               8)
                 CMDLINE_VERSION="8.0"
-                SDK_TOOLS_VERSION="9123335" ;;
+                SDK_TOOLS_VERSION="9123335"
+                CMDLINE_VERSION_ARM64="8.0"
+                SDK_TOOLS_VERSION_ARM64="9123335" ;;
               11)
                 CMDLINE_VERSION="10.0"
-                SDK_TOOLS_VERSION="9862592" ;;
+                SDK_TOOLS_VERSION="9862592"
+                CMDLINE_VERSION_ARM64="10.0"
+                SDK_TOOLS_VERSION_ARM64="9862592" ;;
               *)
-                CMDLINE_VERSION="21.0"
-                SDK_TOOLS_VERSION="15641748" ;;
+                CMDLINE_VERSION="24.0"
+                SDK_TOOLS_VERSION="17093898"
+                # cmdline-tools 22.0+ only ship an x86_64 `android` binary and 21.0 needs JDK 17+
+                CMDLINE_VERSION_ARM64="21.0"
+                SDK_TOOLS_VERSION_ARM64="15641748" ;;
           esac
           echo "CMDLINE_VERSION=${CMDLINE_VERSION}" >> $GITHUB_ENV
           echo "SDK_TOOLS_VERSION=${SDK_TOOLS_VERSION}" >> $GITHUB_ENV
+          echo "CMDLINE_VERSION_ARM64=${CMDLINE_VERSION_ARM64}" >> $GITHUB_ENV
+          echo "SDK_TOOLS_VERSION_ARM64=${SDK_TOOLS_VERSION_ARM64}" >> $GITHUB_ENV
 
       - name: Docker meta
         id: meta
@@ -69,30 +78,30 @@ jobs:
             type=raw,value=latest,enable=${{ matrix.jdk == env.DEFAULT_JDK_VERSION }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to DockerHub
-        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ env.DOCKERHUB_USER }}
           password: ${{ secrets.DOCKERHUB_PASS }}
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GHCR_PASS }}
 
       - name: Login to Quay
-        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: quay.io
           username: ${{ env.QUAY_USER }}
           password: ${{ secrets.QUAY_PASS }}
 
       - name: Build Android Base JDK${{ matrix.jdk }}
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./docker
           file: ./docker/base.Dockerfile
@@ -106,6 +115,8 @@ jobs:
             JDK_VERSION=${{ matrix.jdk }}
             CMDLINE_VERSION=${{ env.CMDLINE_VERSION }}
             SDK_TOOLS_VERSION=${{ env.SDK_TOOLS_VERSION }}
+            CMDLINE_VERSION_ARM64=${{ env.CMDLINE_VERSION_ARM64 }}
+            SDK_TOOLS_VERSION_ARM64=${{ env.SDK_TOOLS_VERSION_ARM64 }}
 
   build_images:
     name: Build Alpine Android Image
@@ -113,12 +124,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        android-api: ['28', '29', '30', '31', '32', '33', '34', '35', '36', '36.1', '37.0', '37.1']
+        android-api: ['28', '29', '30', '31', '32', '33', '34', '35', '36', '36.1', '37.0', '37.1', '37.2', '38.0-beta1']
         jdk: [8, 11, 17, 21]
 
     steps:
       - name: Checkout
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set environment variables
         shell: sh
@@ -138,6 +149,8 @@ jobs:
               36.1) BUILD_TOOLS_VERSION="36.1.0" ;;
               37.0) BUILD_TOOLS_VERSION="37.0.0" ;;
               37.1) BUILD_TOOLS_VERSION="37.0.0" ;;
+              37.2) BUILD_TOOLS_VERSION="37.0.0" ;;
+              38.0-beta1) BUILD_TOOLS_VERSION="38.0.0-rc1" ;;
               *)
                 echo "Unsupported Android API version: ${{ matrix.android-api }}"
                 exit 1 ;;
@@ -160,30 +173,30 @@ jobs:
             type=raw,value=latest,enable=${{ matrix.android-api == env.LATEST_STABLE_API && matrix.jdk == env.DEFAULT_JDK_VERSION }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to DockerHub
-        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ env.DOCKERHUB_USER }}
           password: ${{ secrets.DOCKERHUB_PASS }}
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GHCR_PASS }}
 
       - name: Login to Quay
-        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: quay.io
           username: ${{ env.QUAY_USER }}
           password: ${{ secrets.QUAY_PASS }}
 
       - name: Build Android API ${{ matrix.android-api }} JDK${{ matrix.jdk }}
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./docker
           file: ./docker/android.Dockerfile
